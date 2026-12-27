@@ -152,14 +152,14 @@ flowchart LR
 
 ---
 
-## Recommended Remediation Roadmap
+## Remediation Status
 
-1. **Phase 1 — Hardware Safety & Pinout Fix (`src_gowin/*.cst`, `tt_gowin_top.v`):**
-   - Evacuate JTAG/config pins (`7, 8, 9`) immediately; move UART to 3.3 V Bank 1 (`Pin 46` TX, `Pin 44` RX); set `IO_TYPE=LVCMOS18` on all Bank 3 pins (`13–23`); add clock division (27 MHz → 13.5 MHz) and reset synchronization.
-2. **Phase 2 — Pure-Fabric Open-Source UART Wrapper (Optional / Recommended for OSS Flow):**
-   - Because Project Apicula (`yosys` + `nextpnr` + `gowin_pack`) cannot configure the hard Cortex-M3 `EMCU` tile, adding a lightweight **fabric UART-to-MAC bridge** (`tt_gowin_uart_top.v`, ~150 LUTs) on Pins 44/46 allows a 100% open-source CI-built `.fs` bitstream to run all 6 MAC variants at 27 MHz/13.5 MHz on real Tang Nano 4K hardware over USB-UART / WebSerial!
-3. **Phase 3 — Cortex-M3 (`Gowin_EMPU_Top`) & Firmware Alignment (`tt_gowin_top_m3.v`, `ahb2_mac_bridge.v`, `src_m3/`):**
-   - Align `tt_gowin_top_m3.v` with Gowin EDA's `Gowin_EMPU_Top` ports and silicon base addresses (`APB = 0x40002400`, `AHB = 0xA0000000`).
-   - Fix `src_m3/main.c` (`UART0_BASE = 0x40004000`, `BAUDDIV = +0x10` = `234`, CMSDK `GPIO0_DATAOUT`/`OUTENSET`/`OUTENCLR`), add APB/AHB/DMA test modes in C, fix `link.ld` (`32K` Flash), remove stale `.bin/.elf/.mi`, and compile firmware with `arm-none-eabi-gcc` in CI.
-4. **Phase 4 — CI Cleanup, Parameter Sync & Cocotb Bridge Verification (`gowin.yaml`, `test/`):**
-   - Forward `SUPPORT_DEBUG` and `SUPPORT_FLOAT32`, drive `gowin.yaml` from `scripts/configure_variant.py`, stop publishing constant-propagated stub `M3-*.fs` files as release assets, and add cocotb tests for all Gowin bridge modes.
+1. **Phase 1 — Hardware Safety & Pinout Fix (`src_gowin/*.cst`, `tt_gowin_top.v`) [Done]:**
+   - Evacuated JTAG/config pins (`7, 8, 9`); moved UART to 3.3 V Bank 1 (`Pin 46` TX, `Pin 44` RX); set `IO_TYPE=LVCMOS18` on Bank 3 pins (`13–23`); added synchronous ÷2 clock-enable (`clk_div2`) and 2-FF synchronizers.
+2. **Phase 2 — Pure-Fabric Open-Source UART Wrapper (`tt_gowin_uart_top.v`, `tangnano4k_uart.cst`) [Done]:**
+   - Added pure-fabric 115200-baud UART-to-MAC bridge (`tt_gowin_uart_top.v`) on Pins 44/46 + Pin 10 LED, verified with `test/tb_gowin_uart.v`, and added `UART` to `.github/workflows/gowin.yaml` so open-source Yosys + `nextpnr` + `gowin_pack` produces a real hardware-ready `.fs` bitstream.
+3. **Phase 3 — Cortex-M3 (`Gowin_EMPU_Top`) & Firmware Alignment (`tt_gowin_top_m3.v`, `ahb2_mac_bridge.v`, `src_m3/`) [Done]:**
+   - Aligned `tt_gowin_top_m3.v` with `Gowin_EMPU_Top` ports and silicon base addresses (`APB = 0x40002400`, `AHB = 0xA0000000`).
+   - Fixed `src_m3/main.c` (`UART0_BASE = 0x40004000`, `BAUDDIV = +0x10` = `234`, CMSDK `GPIO0_DATAOUT`/`OUTENSET`/`OUTENCLR`, `0x40` Q1.6 INT8), added `APB`/`AHB`/`AHB_DMA` modes, updated `link.ld` (`32K` Flash), removed stale `.bin/.elf/.mi`, and added Unicorn + cocotb co-simulation (`test/Makefile_m3_cosim`) in CI.
+4. **Phase 4 — CI Cleanup, Parameter Sync & Bridge Verification (`gowin.yaml`, `test/`) [Done]:**
+   - Forwarded `SUPPORT_DEBUG` and `SUPPORT_FLOAT32`, drove `gowin.yaml` from `scripts/configure_variant.py`, stopped publishing constant-propagated stub `M3-*.fs` files, fixed dynamic Packed FP4/Short Protocol DMA cycles, and added `test/tb_ahb2_mac_bridge.v` + `test/test_m3_cosim.py`.

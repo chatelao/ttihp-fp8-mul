@@ -1,0 +1,21 @@
+// Pin Constraints for Sipeed Tang Nano 4K (GW1NSR-LV4CQN48PC6/I5) - Pure-Fabric UART Bridge
+//
+// Bank Voltage Reality:
+//   Bank 0 (Pins 3..10)  : VCCIO = 3.3V (Pins 3,4,6,7,8 = JTAG, Pin 9 = DONE, Pin 10 = LED)
+//   Bank 1 (Pins 39..46) : VCCIO = 3.3V (Pin 45 = 27MHz OSC, Pins 44/46 = UART)
+//   Bank 3 (Pins 13..23) : VCCIO = 1.8V (Pin 15 = S2 Button)
+
+IO_LOC "clk" 45;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+
+IO_LOC "rst_n" 15;
+IO_PORT "rst_n" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+
+IO_LOC "uart_tx" 46;
+IO_PORT "uart_tx" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=NONE;
+
+IO_LOC "uart_rx" 44;
+IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+IO_LOC "led" 10;
+IO_PORT "led" IO_TYPE=LVCMOS33 DRIVE=8 PULL_MODE=NONE;

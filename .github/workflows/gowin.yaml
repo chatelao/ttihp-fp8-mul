@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        variant: [Full, Lite, Tiny, Ultra-Tiny, Tiny-Serial, M3-GPIO, M3-APB, M3-AHB, M3-AHB-DMA]
+        variant: [Full, Lite, Tiny, Ultra-Tiny, Tiny-Serial, UART, M3-GPIO, M3-APB, M3-AHB, M3-AHB-DMA]
 
     permissions:
       contents: write
@@ -49,7 +49,12 @@ jobs:
           echo "CST=src_gowin/tangnano4k.cst" >> $GITHUB_ENV
           echo "YOSYS_FLAGS=" >> $GITHUB_ENV
 
-          if [[ "${{ matrix.variant }}" == M3-* ]]; then
+          if [ "${{ matrix.variant }}" == "UART" ]; then
+            echo "TOP=tt_gowin_uart_top" >> $GITHUB_ENV
+            echo "SOURCES=src/project.v src/fp8_mul.v src/fp8_mul_lns.v src/fp8_mul_serial_lns.v src/fp8_aligner.v src/fp8_aligner_serial.v src/accumulator.v src/lzc40.v src/fixed_to_float.v src_gowin/tt_gowin_uart_top.v" >> $GITHUB_ENV
+            echo "CST=src_gowin/tangnano4k_uart.cst" >> $GITHUB_ENV
+            echo "PARAMS=$(python3 scripts/configure_variant.py Full --format=yosys)" >> $GITHUB_ENV
+          elif [[ "${{ matrix.variant }}" == M3-* ]]; then
             echo "TOP=tt_gowin_top_m3" >> $GITHUB_ENV
             echo "SOURCES=src/project.v src/fp8_mul.v src/fp8_mul_lns.v src/fp8_mul_serial_lns.v src/fp8_aligner.v src/fp8_aligner_serial.v src/accumulator.v src/lzc40.v src/fixed_to_float.v src_gowin/tt_gowin_top_m3.v src_gowin/gowin_empu_m3_stub.v src_gowin/ahb2_mac_bridge.v" >> $GITHUB_ENV
             echo "CST=src_gowin/tangnano4k_m3.cst" >> $GITHUB_ENV

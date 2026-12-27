@@ -17,35 +17,36 @@ The Gowin GW1NSR-4C FPGA includes a hard-core Cortex-M3 processor (EMPU). By con
 
 The Cortex-M3 communicates with your PC via **UART0**. There are two ways to connect:
 
-### A. On-board USB-to-UART Bridge
-The Tang Nano 4K features an on-board bridge (BL616 or CH552) that routes the M3's UART signals to the USB-C connector.
+### A. On-board USB-to-UART Bridge (BL702)
+The Tang Nano 4K's on-board **BL702** USB-C controller is assumed cross-connected to the FPGA/M3 serial pins (`Pin 46` TX, `Pin 44` RX on 3.3 V Bank 1).
 - **Connection**: Connect a USB-C cable from the Tang Nano 4K to your PC.
-- **Port**: It will appear as a standard COM port (Windows) or `/dev/ttyUSBx` (Linux).
-- **Settings**: 115200 Baud, 8 Data bits, 1 Stop bit, No Parity.
+- **Port**: Appears as `/dev/ttyUSBx` (Linux) or a COM port (Windows).
+- **Settings**: 115200 Baud, 8 Data bits, 1 Stop bit, No Parity (27 MHz clock / divider `234`).
 
 ### B. External FTDI / UART Adapter
-If you prefer to use an external serial adapter (e.g., FT232R, CP2102), connect it to the physical pins mapped in the fabric.
+If connecting an external 3.3 V USB-UART adapter directly to the Bank 1 header pins:
 
-| Tang Nano 4K Pin | Signal | External Adapter Pin |
-|:---:|:---:|:---:|
-| **18** | `uart_rx` | TXD |
-| **19** | `uart_tx` | RXD |
-| **GND** | Ground | GND |
+| Tang Nano 4K Pin | Signal | Bank / Voltage | External Adapter Pin |
+|:---:|:---:|:---:|:---:|
+| **44** | `uart_rx` | Bank 1 (3.3 V) | TXD |
+| **46** | `uart_tx` | Bank 1 (3.3 V) | RXD |
+| **GND** | Ground | — | GND |
 
-*Note: Ensure your adapter is set to **3.3V logic levels**. Connecting a 5V adapter may damage the FPGA.*
+*Note: Only Bank 0/1 pins are 3.3 V. Never apply 3.3 V to Bank 3 pins (13–23), which are powered at **1.8 V** for the internal HyperRAM.*
 
 ---
 
-## 3. Hardware Setup (Gowin EDA)
+## 3. Hardware Setup (Gowin EDA & Pure-Fabric OSS Flow)
 
-To use the M3, you must instantiate the **Gowin_EMPU_M3** IP core in your project.
+- **Gowin EDA Cortex-M3 Flow (`src_gowin/tt_gowin_top_m3.v`):** Instantiate the **`Gowin_EMPU_Top`** IP core (`gowin_empu_gw1ns4`) with `UART0`, internal fabric `GPIO0`, AMBA APB2 Master Slot 1 (`0x40002400`), and AMBA AHB2 Master/Slave (`0xA0000000`) enabled.
+- **Pure-Fabric Open-Source UART Flow (`src_gowin/tt_gowin_uart_top.v`):** Built automatically by Yosys + `nextpnr` + `gowin_pack` in CI (`tangnano4k_UART.fs`), providing a standalone 115200-baud CLI/step bridge on Pins 44/46 without proprietary Gowin EDA IP.
 
-### IP Configuration
-1. **System**: Enable `AHB` and `APB` buses.
+### IP Configuration (`Gowin_EMPU_Top`)
+1. **System**: Enable `AHB` (`TARGEXP0` / `INITEXP0`) and `APB` (`Slot 1`) buses.
 2. **Peripherals**:
    - Enable `UART0` (for CLI).
-   - Enable `GPIO0` (at least 20 bits: 8 for `ui_in`, 8 for `uio_in`, and control signals).
-3. **Memory**: Configure internal SRAM for instruction/data storage (typically 16KB+).
+   - Enable internal fabric `GPIO0` (`gpioin`, `gpioout`, `gpioouten`).
+3. **Memory**: `GW1NSR-LV4C` provides 32 KB Embedded UserFlash (`0x00000000`) and 16 KB+ SRAM (`0x20000000`).
 
 ### Fabric Connections (16-bit Multiplexed Interface)
 To accommodate the Cortex-M3's (EMCU) physical **16-pin GPIO limit**, a multiplexed interface is used. This mapping provides full access to the Tiny Tapeout buses (`ui`, `uo`, `uio`, `uioe`) and control signals.
@@ -55,7 +56,7 @@ To accommodate the Cortex-M3's (EMCU) physical **16-pin GPIO limit**, a multiple
 |:---:|:---:|---|
 | **[7:0]** | `DATA` | 8-bit Bidirectional Data Bus |
 | **[10:8]** | `ADDR` | 3-bit Address Select |
-| **[11]** | `clk` | MAC System Clock (Driven by M3) |
+| **[11]** | `clk` | MAC System Clock Edge (`mac_ena` pulse on rising edge) |
 | **[12]** | `rst_n` | Reset (Active Low) |
 | **[13]** | `ena` | Enable |
 | **[14]** | `WEN` | Write Strobe (Active High) |
@@ -74,11 +75,13 @@ To accommodate the Cortex-M3's (EMCU) physical **16-pin GPIO limit**, a multiple
 
 ## 4. M3 Software CLI (C Implementation)
 
-The following C program implements the 41-cycle MAC protocol and provides a comprehensive UART-based interface.
+`src_m3/main.c` supports all four transport modes via `make MODE=GPIO|APB|AHB|AHB_DMA`.
 
-### Register Map (Gowin EMPU)
-- **UART0**: `0x40000000`
-- **GPIO0**: `0x40010000`
+### Register Map (Gowin `GW1NS-4C` EMPU, `IPUG931`)
+- **UART0**: `0x40004000` (`BAUDDIV` at `+0x10`, `234` for 27 MHz @ 115200 baud)
+- **GPIO0**: `0x40010000` (`DATA` `+0x00`, `DATAOUT` `+0x04`, `OUTENSET` `+0x10`, `OUTENCLR` `+0x14`)
+- **APB2 Slot 1**: `0x40002400`
+- **AHB2 Master (`TARGEXP0`)**: `0xA0000000`
 
 ### `main.c` Reference
 For the full source, refer to `main.c`. Below are the core driver and interactive loop details.
@@ -100,10 +103,10 @@ uint8_t read_mac_uo();
 |:---:|:---:|---|---|
 | `t` | Standard | **E4M3** | `0x00002000` (32.0) |
 | `e` | Standard | **E5M2** | `0x00002000` (32.0) |
-| `i` | Standard | **INT8** (1 x 1 x 32) | `0x00000020` (32) |
-| `y` | Standard | **INT8_SYM** | `0x00000020` (32) |
-| `p` | Packed | **Packed E4M3** (Dual Lane) | `0x00002000` (32.0) |
-| `m` | MX+ | **MX+ Extension** (E4M3, Offset=1) | `0x00001000` (16.0) |
+| `i` | Standard | **INT8** (`0x40` = 1.0 in Q1.6) | `0x00002000` (32.0) |
+| `y` | Standard | **INT8_SYM** (`0x40` = 1.0 in Q1.6) | `0x00002000` (32.0) |
+| `p` | Packed | **Packed FP4** (Dual Lane) | `0x00002000` (32.0) |
+| `m` | MX+ | **MX+ Extension** (E4M3, Offset=1, BM=Idx31) | `0x021107C0` (135431.75) |
 | `s` | Short | **Short Protocol** (Reuse Scales) | `0x00002000` (32.0) |
 | `l` | Toggle | **LNS Mode** (0:Std, 1:LNS, 2:Hybrid) | Varies |
 | `v` | Info | **Firmware Version** | `1.3.0-M3-MXFP8` |
@@ -112,7 +115,12 @@ uint8_t read_mac_uo();
 
 ## 5. Verification Workflow
 
-Once the firmware is running, you can verify the design by sending commands through the serial terminal.
+### Emulated Co-Simulation (Unicorn + cocotb)
+You can run the real compiled ARM Cortex-M3 firmware against the full Verilog RTL locally without hardware across all four integration modes (`GPIO`, `APB`, `AHB`, `AHB_DMA`):
+
+```bash
+make -C test -f Makefile_m3_cosim all_modes
+```
 
 ### Example: Verifying E4M3 Dot Product
 1. Open your serial terminal (115200 baud).
@@ -127,52 +135,42 @@ Once the firmware is running, you can verify the design by sending commands thro
 
 ### Example: Verifying MX+ (High Precision)
 1. Press `m`.
-2. This mode uses a non-zero NBM Offset.
+2. This mode uses a non-zero NBM Offset (`1`) and designates element 31 as the Block Max (`BM`, mantissa bits `{1'b1, data[6:0]}` at max exponent).
 3. **Expected Output**:
    ```text
    MX+ Precision Research (E4M3, Offset=1, BM=Idx31)...
-   Result: 0x00001000
+   Result: 0x021107C0
    ```
-   *Explanation: With Offset=1, the effective value is halved.*
+   *Explanation: 31 non-BM elements contribute $31 \times 0.5 \times 0.5 = 7.75$ (`0x07C0`), and the BM element contributes $368.0^2 = 135424.0$ (`0x02110000`).*
 
 ---
 
 ## 6. Execution
 
 ### Step 1: Compilation
-Use the **Arm GNU Toolchain** (`arm-none-eabi-gcc`) to compile the firmware. The project includes a `Makefile` in the current directory to simplify this process.
+Use the **Arm GNU Toolchain** (`arm-none-eabi-gcc`) to compile the firmware for any integration mode:
 
 ```bash
 cd src_m3
-make
+make MODE=GPIO    # or APB, AHB, AHB_DMA
 ```
 
-This will produce `testbench.bin`, which is the raw machine code for the Cortex-M3.
+This produces `testbench.elf` and `testbench.bin` (raw Cortex-M3 machine code for the 32 KB UserFlash at `0x00000000`).
 
-### Step 2: Generate Memory Initialization File (.mi)
-Gowin EDA's EMPU IP requires a specifically formatted `.mi` file to initialize the internal instruction memory. Use the provided Python utility to convert the binary:
+### Step 2: Bitstream & MCU UserFlash Flashing
+1. Synthesize `src_gowin/tt_gowin_top_m3.v` with the encrypted `Gowin_EMPU_Top` IP generated in **Gowin EDA** to produce `bitstream.fs`.
+2. Flash both the FPGA bitstream and the Cortex-M3 UserFlash firmware:
 
 ```bash
-python3 bin2mi.py testbench.bin testbench.mi
+openFPGALoader -b tangnano4k -f bitstream.fs --mcufw testbench.bin
 ```
 
-### Step 3: Bitstream Integration
-1. Open your project in **Gowin EDA**.
-2. Double-click the **Gowin_EMPU_M3** IP in the "Design" tab.
-3. In the "Memory" configuration section, locate the **Instruction Memory** initialization path.
-4. Point it to the `testbench.mi` file generated in the previous step.
-5. Click **OK** and regenerate the IP.
-6. Run **Synthesis** and **Place & Route** to produce the final `.fs` bitstream.
-
-### Step 4: Flashing and Monitoring
-1. Flash the generated `.fs` file to the Tang Nano 4K.
-2. Connect a serial terminal (e.g., PuTTY or `screen`) to the Tang Nano 4K's serial port at **115200 baud**.
-3. Press the Reset button (S1) to restart the M3 and observe the output.
+3. Connect a serial terminal (e.g., `picocom` or `screen`) at **115200 baud**, press Reset (`S2`, Pin 15), and observe the CLI banner.
 
 ---
 
 ## 7. Troubleshooting
 
-- **No Serial Output**: Verify that `UART0` is mapped to the correct physical pins (Pin 18/19 are common on Tang Nano boards) and that the baud rate divider is correctly set for your system clock.
-- **Wrong Result**: Ensure the `clock_tick()` timing allows the FPGA fabric to sample the signals correctly. If necessary, increase the delay in the loop.
-- **GPIO Conflict**: Check that physical pins 30-44 (used in the standalone guide) are not being driven by both the M3 and external headers simultaneously.
+- **No Serial Output**: Verify `UART0` is mapped to Pins **44 (`uart_rx`)** and **46 (`uart_tx`)** (Bank 1, 3.3 V) and the baud divider is `234` for the 27 MHz crystal.
+- **Wrong Result**: Ensure `GPIO0_DATAOUT` (not `GPIO0_DATA`) is used for read-modify-write control updates so `BIT_RST` is preserved.
+- **Gowin Open-Source Bitstream**: Project Apicula cannot configure the hard `EMCU` tile; use `src_gowin/tt_gowin_uart_top.v` (`tangnano4k_UART.fs`) for a pure-fabric open-source bitstream.
