@@ -363,13 +363,21 @@ async def test_m3_firmware_cosim(dut):
         bridge.send_serial("e")
         await wait_for_output(bridge, dut, "E5M2 Standard...\r\nResult: 0x00002000")
 
-        # 6. INT8 (0x01 * 0x01 in Q1.6 * 32 -> 0x00000000 in Q23.8)
+        # 6. INT8 (0x40 * 0x40 in Q1.6 * 32 -> 0x00002000 = 32.0)
         bridge.send_serial("i")
-        await wait_for_output(bridge, dut, "INT8 Standard...\r\nResult: 0x00000000")
+        await wait_for_output(bridge, dut, "INT8 Standard...\r\nResult: 0x00002000")
 
-        # 7. Packed FP4 Dual-Lane 1.0 x 1.0 x 32 -> 0x00002000 (32.0)
+        # 7. INT8_SYM (0x40 * 0x40 in Q1.6 * 32 -> 0x00002000 = 32.0)
+        bridge.send_serial("y")
+        await wait_for_output(bridge, dut, "INT8 Symmetric...\r\nResult: 0x00002000")
+
+        # 8. Packed FP4 Dual-Lane 1.0 x 1.0 x 32 -> 0x00002000 (32.0)
         bridge.send_serial("p")
-        out = await wait_for_output(bridge, dut, "Packed FP4 (Dual Lane)...\r\nResult: 0x00002000")
+        await wait_for_output(bridge, dut, "Packed FP4 (Dual Lane)...\r\nResult: 0x00002000")
+
+        # 9. MX+ Precision Research (E4M3, Offset=1, BM=Idx31 -> 135424.0 + 7.75 = 0x021107C0)
+        bridge.send_serial("m")
+        out = await wait_for_output(bridge, dut, "MX+ Precision Research (E4M3, Offset=1, BM=Idx31)...\r\nResult: 0x021107C0")
 
         dut._log.info(f"PASS: M3+FPGA co-simulation ({mode}) passed all CLI tests!\n{out}")
     finally:

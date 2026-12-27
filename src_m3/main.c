@@ -286,12 +286,12 @@ int main() {
                 break;
             case 'i':
                 uart_puts("INT8 Standard...\r\n");
-                res = run_mac_test_ext(lns_bits, 0x00, 0, 0, 127, 5, 0, 127, 5, 0, 0x01, 0x01);
+                res = run_mac_test_ext(lns_bits, 0x00, 0, 0, 127, 5, 0, 127, 5, 0, 0x40, 0x40);
                 uart_puts("Result: "); uart_puthex(res); uart_puts("\r\n");
                 break;
             case 'y':
                 uart_puts("INT8 Symmetric...\r\n");
-                res = run_mac_test_ext(lns_bits, 0x00, 0, 0, 127, 6, 0, 127, 6, 0, 0x01, 0x01);
+                res = run_mac_test_ext(lns_bits, 0x00, 0, 0, 127, 6, 0, 127, 6, 0, 0x40, 0x40);
                 uart_puts("Result: "); uart_puthex(res); uart_puts("\r\n");
                 break;
             case 'p':

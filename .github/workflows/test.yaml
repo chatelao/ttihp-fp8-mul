@@ -42,6 +42,10 @@ jobs:
           iverilog -g2012 -Isrc -o m3_dma_tb src/project.v src/fp8_mul.v src/fp8_mul_lns.v src/fp8_mul_serial_lns.v src/fp8_aligner.v src/fp8_aligner_serial.v src/accumulator.v src/accumulator_serial.v src/lzc40.v src/fixed_to_float.v src_gowin/ahb2_mac_bridge.v test/tb_ahb2_mac_bridge.v
           vvp m3_dma_tb
           rm -f m3_dma_tb
+          # Verify pure-fabric Tang Nano 4K UART bridge testbench
+          iverilog -g2012 -Isrc -o uart_tb src/project.v src/fp8_mul.v src/fp8_mul_lns.v src/fp8_mul_serial_lns.v src/fp8_aligner.v src/fp8_aligner_serial.v src/accumulator.v src/accumulator_serial.v src/lzc40.v src/fixed_to_float.v src_gowin/tt_gowin_uart_top.v test/tb_gowin_uart.v
+          vvp uart_tb
+          rm -f uart_tb
           # Verify compilation of all M3 modes using iverilog
           for mode in M3_MODE_GPIO M3_MODE_APB M3_MODE_AHB M3_MODE_AHB_DMA; do
             echo "Verifying $mode..."
